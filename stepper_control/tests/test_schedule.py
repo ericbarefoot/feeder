@@ -75,4 +75,48 @@ def test_example_file_loads():
     import os
     path = os.path.join(os.path.dirname(__file__), "..", "host", "schedule.example.toml")
     s = S.load(path, max_rps=2.0)
-    assert len(s.segments) == 3 and s.grams_per_rev == 3.2
+    assert len(s.segments) == 4 and s.grams_per_rev == 3.2
+
+
+def sine(**kw):
+    seg = {"duration": "1h", "mean_rps": 0.2, "amplitude_rps": 0.05, "period": "10m"}
+    seg.update(kw)
+    return {"calibration": {"grams_per_rev": 3.0}, "segment": [seg]}
+
+
+def test_sine_rate_over_a_period():
+    seg = S.from_dict(sine()).segments[0]
+    assert seg.modulated and seg.period == 600
+    assert seg.rate_at(0) == pytest.approx(0.2)
+    assert seg.rate_at(150) == pytest.approx(0.25)     # quarter period: peak
+    assert seg.rate_at(300) == pytest.approx(0.2)
+    assert seg.rate_at(450) == pytest.approx(0.15)     # trough
+    assert seg.rate_at(600 + 150) == pytest.approx(0.25)
+
+
+def test_sine_units_frequency_and_phase():
+    d = sine(period=None, frequency_hz=0.01, phase_deg=90)
+    del d["segment"][0]["period"]
+    seg = S.from_dict(d).segments[0]
+    assert seg.period == pytest.approx(100)
+    assert seg.rate_at(0) == pytest.approx(0.25)       # phase 90 deg starts at the peak
+    g = sine()
+    del g["segment"][0]["mean_rps"], g["segment"][0]["amplitude_rps"]
+    g["segment"][0].update(mean_g_per_min=36.0, amplitude_g_per_min=9.0)
+    seg = S.from_dict(g).segments[0]
+    assert seg.rps == pytest.approx(0.2) and seg.amplitude_rps == pytest.approx(0.05)
+
+
+def test_sine_validation():
+    for bad in (dict(amplitude_rps=0.3),                 # would reverse
+                dict(period=0), dict(period=None),       # no period / frequency
+                dict(frequency_hz=0.01),                 # both period and frequency
+                dict(rate_rps=0.1),                      # mixed with constant rate
+                dict(amplitude_g_per_min=1.0)):          # both amplitude units
+        d = sine(**bad)
+        d["segment"][0] = {k: v for k, v in d["segment"][0].items() if v is not None}
+        with pytest.raises(S.ScheduleError):
+            S.from_dict(d)
+    with pytest.raises(S.ScheduleError):                 # peak above max_rps
+        S.from_dict(sine(), max_rps=0.24)
+    S.from_dict(sine(amplitude_rps=0.2))                 # amplitude == mean is fine

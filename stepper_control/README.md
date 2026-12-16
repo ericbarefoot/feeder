@@ -139,11 +139,21 @@ label = "steady"
 duration = "1h30m"         # 90, "30s", "10m", "1h30m", ...
 rate_g_per_min = 12.0      # or rate_rps = 0.0625; rate_rps = 0 stops the motor
 
+[[segment]]                # periodic fluctuation about a mean rate
+label = "pulsing"
+duration = "2h"
+mean_g_per_min = 12.0      # or mean_rps
+amplitude_g_per_min = 4.0  # or amplitude_rps: peak deviation from the mean
+period = "10m"             # or frequency_hz = 0.001667
+phase_deg = 0              # optional; 0 starts at the mean and rises
+
 [repeat]
 count = 1                  # 0 = loop until stopped
 ```
 
 `rps = g_per_min / 60 / grams_per_rev`. Segment rates above `--max-rps` (default 2.0) are rejected when the file is loaded.
+
+A fluctuating segment commands `rate(t) = mean + amplitude * sin(2*pi*t/period + phase)`, with `t` counted from the start of the segment, so the rate swings between `mean - amplitude` and `mean + amplitude`. The amplitude may not exceed the mean (the feeder cannot reverse), and `mean + amplitude` is checked against `--max-rps`. The scheduler sends a fresh setpoint about 20 times per period (at most once a second, at least every 0.2 s). Setpoints between 0 and the stepper's slowest speed are snapped to that speed, or to a stop below half of it (`--min-rps`, default 0.025 = 10 Hz / 400 steps/rev), so a swing that dips near zero briefly stops the motor instead of being rejected.
 
 ### Running on a Raspberry Pi at boot
 

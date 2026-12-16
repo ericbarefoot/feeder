@@ -20,5 +20,17 @@ label = "pause"
 duration = "5m"
 rate_rps = 0             # 0 stops the motor
 
+# Periodic fluctuation: rate(t) = mean + amplitude * sin(2*pi*t/period + phase)
+# Give mean and amplitude in rps or g/min, and either period or frequency_hz.
+# The amplitude is the peak deviation (rate swings mean-amplitude .. mean+amplitude)
+# and must not exceed the mean: the feeder cannot run backwards.
+[[segment]]
+label = "pulsing"
+duration = "2h"
+mean_g_per_min = 12.0
+amplitude_g_per_min = 4.0   # swings between 8 and 16 g/min
+period = "10m"              # or: frequency_hz = 0.001667
+# phase_deg = 0             # optional; 0 starts at the mean, rising
+
 [repeat]
 count = 1                # how many times to run the segment list; 0 = loop forever

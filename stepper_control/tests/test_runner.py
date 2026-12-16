@@ -117,3 +117,28 @@ def test_csv_log(tmp_path):
     rows = p.read_text().splitlines()
     assert rows[0].startswith("unix_time,elapsed_s")
     assert len(rows) > 10
+
+
+def test_sine_segment_tracks_waveform_on_the_pico():
+    w = World()
+    sch = S.from_dict({"calibration": {"grams_per_rev": 3.0},
+                       "segment": [{"duration": 80, "mean_rps": 0.2,
+                                    "amplitude_rps": 0.1, "period": 40}]})
+    result, lines = run(w, sch, min_rps=0.025)
+    assert result == "finished"
+    assert applied_at(w, 10) == pytest.approx(0.3, abs=0.01)    # peak at T/4
+    assert applied_at(w, 30) == pytest.approx(0.1, abs=0.01)    # trough at 3T/4
+    assert applied_at(w, 50) == pytest.approx(0.3, abs=0.01)    # second cycle
+    rates = {c for c in w.sent if c.startswith("rate=")}
+    assert len(rates) > 20                                      # setpoints actually vary
+    assert len(lines) < 100                                     # readout stays ~1 line/s
+
+
+def test_sine_below_pico_floor_is_snapped_not_rejected():
+    w = World()
+    sch = S.from_dict({"calibration": {"grams_per_rev": 3.0},
+                       "segment": [{"duration": 40, "mean_rps": 0.03,
+                                    "amplitude_rps": 0.03, "period": 20}]})
+    result, _ = run(w, sch, min_rps=0.025)
+    assert result == "finished"        # no "rate rejected" LinkError at the trough
+    assert applied_at(w, 15) == 0      # trough (~0) snaps to stop
