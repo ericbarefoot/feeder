@@ -120,3 +120,13 @@ def test_sine_validation():
     with pytest.raises(S.ScheduleError):                 # peak above max_rps
         S.from_dict(sine(), max_rps=0.24)
     S.from_dict(sine(amplitude_rps=0.2))                 # amplitude == mean is fine
+
+
+def test_scale_line_parsing():
+    from feeder_host.scale import parse_line
+    assert parse_line("ST,GS,   12.34 g") == pytest.approx(12.34)
+    assert parse_line("  -0.50 g  ") == pytest.approx(-0.5)
+    assert parse_line("0.5 kg") == pytest.approx(500.0)
+    assert parse_line("250 mg") == pytest.approx(0.25)
+    assert parse_line("7.25") == pytest.approx(7.25)
+    assert parse_line("Err") is None
